@@ -115,8 +115,8 @@ _TABLE = None
 def _table_paths():
     # プラグインのフォルダは更新のたびに入れ替わるので、そこには書かない
     base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-    dirs = [os.environ.get("CLAUDE_PLUGIN_DATA"), os.path.join(base, "1km-tenki"), os.path.join(tempfile.gettempdir(), "1km-tenki")]
-    return [os.path.join(d, "amedastable.json") for d in dirs if d]
+    dirs = [os.path.join(base, "1km-tenki"), os.path.join(tempfile.gettempdir(), "1km-tenki")]
+    return [os.path.join(d, "amedastable.json") for d in dirs]
 
 
 def load_table():
@@ -373,7 +373,7 @@ def rain_report(code, now, days):
     j, st = _block(code, now, (now.hour // 3) * 3)
     if st == "ok" and j:
         last = sorted(j.keys())[-1]; r = j[last]
-        g = lambda k: "—" if val(r.get(k)) is None else f"{val(r.get(k))}mm"
+        g = lambda k: "-" if val(r.get(k)) is None else f"{val(r.get(k))}mm"
         print(f"  いま（{last[8:10]}:{last[10:12]}）: 10分 {g('precipitation10m')} / 1時間 {g('precipitation1h')} / 24時間 {g('precipitation24h')}")
     else:
         print("  いまの値: 取得できませんでした"); rc = 1
@@ -429,7 +429,11 @@ def area_for_point(lat, lon):
     A = _get(AREA_URL, what="地域の一覧（気象庁）")
     c20 = A["class20s"]
     codes = [k for k in c20 if k.startswith(muni)]
-    if not codes: codes = [k for k in c20 if k.startswith(muni[:3] + "00")]    # 政令指定都市の区 → 市
+    if not codes and muni[2] == "1":
+        # 政令指定都市の区 → 市。区のコードは市のコード（末尾0）のすぐ後ろに並ぶので、
+        # 同じ県の「区のコード以下で最大の、末尾0の市コード」を採る（県内に政令市が複数あっても取り違えない）
+        cities = {k[:5] for k in c20 if k[:2] == muni[:2] and k[2] == "1" and k[4] == "0" and k[:5] <= muni}
+        if cities: codes = [k for k in c20 if k.startswith(max(cities))]
     if not codes: return None
     try:
         c15 = A["class15s"][c20[codes[0]]["parent"]]
